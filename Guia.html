@@ -30,12 +30,12 @@
 </head>
 <body>
 <main>
-  <h1>Descargador VOD · YouTube y Twitch</h1>
-  <p class="sub">Guía rápida · descarga vídeos de YouTube y VODs de Twitch en distintas calidades o solo el audio en MP3, enteros o solo un trozo. Gratis y sin instalar nada.</p>
+  <h1>Descargador VOD · YouTube, Twitch e Instagram</h1>
+  <p class="sub">Guía rápida · descarga vídeos de YouTube, VODs de Twitch y reels, vídeos y fotos de Instagram en distintas calidades o solo el audio en MP3, enteros o solo un trozo. Gratis y sin instalar nada.</p>
 
   <h2>1. Prepararlo (solo la primera vez)</h2>
   <ol>
-    <li>Haz clic derecho sobre <b>DescargadorVOD-v1.4-PARA-COMPARTIR.zip</b> y elige <b>Extraer todo…</b> → <b>Extraer</b>.</li>
+    <li>Haz clic derecho sobre <b>DescargadorVOD-v1.5-PARA-COMPARTIR.zip</b> y elige <b>Extraer todo…</b> → <b>Extraer</b>.</li>
     <li>Entra en la carpeta que se ha creado. Verás <b>DescargadorYouTube.exe</b>, <b>ffmpeg.exe</b>, esta guía y una carpeta <b>_internal</b> (no la borres ni la muevas: el programa la necesita).</li>
     <li>Haz doble clic en <b>DescargadorYouTube.exe</b>.</li>
   </ol>
@@ -48,7 +48,7 @@
 
   <h2>2. Descargar</h2>
   <ol>
-    <li>Copia el enlace del vídeo de YouTube o del VOD de Twitch (barra de direcciones o botón <b>Compartir → Copiar</b>). En Twitch, los VODs tienen la forma <i>twitch.tv/videos/123456789</i>.</li>
+    <li>Copia el enlace del vídeo de YouTube, del VOD de Twitch o del post/reel de Instagram (barra de direcciones o botón <b>Compartir → Copiar enlace</b>). En Twitch, los VODs tienen la forma <i>twitch.tv/videos/123456789</i>.</li>
     <li>Pégalo en el recuadro <b>Enlaces</b> con <kbd>Ctrl</kbd> + <kbd>V</kbd> o con <b>Pegar enlace</b>. Puedes pegar varios, uno por línea. Debajo aparece una <b>vista previa</b> con la miniatura, el título y la duración para que compruebes que es el vídeo correcto.</li>
     <li>En <b>Formato</b> elige <b>Vídeo MP4</b> o <b>Solo audio MP3</b> y pulsa la calidad que quieras.</li>
     <li>Pulsa <b>Descargar</b>. Verás el <b>porcentaje</b>, la velocidad y el tiempo que falta. Cuando acabe pondrá <i>Terminado</i>.</li>
@@ -67,15 +67,31 @@
   <p><b>Cortes exactos al segundo:</b> apagado, el corte puede empezar unos segundos antes o después (va al fotograma clave más cercano), pero es rápido. Actívalo si necesitas precisión total; tarda bastante más porque vuelve a codificar el vídeo.</p>
   <p>En la pestaña <b>Registro</b> ves el detalle de cada descarga y los errores, y puedes copiarlo con <b>Copiar registro</b>. La píldora de arriba a la derecha indica el estado: <i>Listo</i>, <i>Descargando</i>, <i>Procesando</i>, <i>Terminado</i>, <i>Cancelado</i> o <i>Con errores</i>. Si algo falla, el registro también te dice qué hacer.</p>
 
+  <h3>Instagram: reels, vídeos y fotos</h3>
+  <ol>
+    <li>En Instagram (web o app), en el post o reel pulsa <b>···</b> o <b>Compartir</b> → <b>Copiar enlace</b>. Sirven enlaces como <i>instagram.com/reel/…</i>, <i>instagram.com/p/…</i> y las historias (<i>instagram.com/stories/…</i>).</li>
+    <li>Pégalo y pulsa <b>Descargar</b>. La vista previa te dice cuántos vídeos y fotos tiene el post.</li>
+  </ol>
+  <table>
+    <tr><th>Qué pegas</th><th>Qué se descarga</th></tr>
+    <tr><td>Un reel</td><td>El vídeo en la calidad elegida, o el audio en MP3.</td></tr>
+    <tr><td>Un post de fotos o un carrusel</td><td>En <b>Vídeo MP4</b>: todas las fotos (en su tamaño original) y todos los vídeos. En <b>MP3</b>: solo el audio de los vídeos.</td></tr>
+    <tr><td>Una historia</td><td>Igual que un post. Necesita la sesión del navegador.</td></tr>
+    <tr><td>Un perfil entero</td><td>No se admite: pega el enlace de cada post.</td></tr>
+  </table>
+  <p>Los archivos se llaman con la cuenta y el código del post, p. ej. <i>vortexs_mc C9xYz foto 1.jpg</i>.</p>
+  <div class="tip"><b>Inicia sesión:</b> sin sesión, Instagram corta enseguida las descargas. En <b>Opciones → Sesión del navegador</b> elige <b>Firefox</b> (con Instagram abierto y tu cuenta iniciada). Las cuentas privadas solo funcionan si tu cuenta las sigue. Si descargas muchos posts seguidos, Instagram puede pedirte esperar un rato.</div>
+  <p>Los reels suelen estar como mucho a 1080p y 30 fps: aunque elijas 4K o 60 fps, se baja lo máximo que haya.</p>
+
   <h3>Pestaña Opciones</h3>
   <dl>
     <dt>Sesión del navegador</dt>
-    <dd>Si YouTube dice <i>"Sign in to confirm you're not a bot"</i>, o quieres bajar vídeos +18 o VODs de Twitch solo para suscriptores, elige el navegador donde tienes la sesión iniciada. <b>Firefox</b> es el que mejor funciona; con Chrome o Edge, ciérralos del todo antes de descargar.</dd>
+    <dd>Si YouTube dice <i>"Sign in to confirm you're not a bot"</i>, quieres bajar vídeos +18 o VODs de Twitch solo para suscriptores, o vas a descargar de <b>Instagram</b>, elige el navegador donde tienes la sesión iniciada. <b>Firefox</b> es el que mejor funciona; con Chrome o Edge, ciérralos del todo antes de descargar.</dd>
     <dt>Priorizar H.264 (activado por defecto)</dt>
     <dd>Baja el vídeo en el formato que se abre en cualquier PC, móvil y editor (CapCut, Premiere…). Si lo apagas, YouTube puede dar AV1: ocupa algo menos, pero va a tirones en ordenadores antiguos. En 1440p y 4K YouTube no ofrece H.264 y se usa VP9.</dd>
     <dt>Actualizaciones</dt>
     <dd>Al abrirse, el programa mira si hay una <b>versión nueva del programa</b>. Si la hay, te pregunta si quieres instalarla: la descarga, se cierra, se actualiza y se vuelve a abrir solo, sin perder tus ajustes. También puedes hacerlo desde <b>Opciones → Actualizaciones → Instalar</b>.<br>
-    Aparte está el <b>motor</b> (<i>yt-dlp</i>), la pieza que habla con YouTube y Twitch. Si sale una versión nueva, pulsa <b>Actualizar motor</b> y reinicia. Cuando hay algo nuevo, la pestaña pone <b>Opciones •</b>.</dd>
+    Aparte están los <b>motores</b>: <i>yt-dlp</i>, la pieza que habla con YouTube, Twitch e Instagram, y <i>gallery-dl</i>, que baja las fotos de Instagram. Si sale una versión nueva de cualquiera, pulsa <b>Actualizar motor</b> y reinicia. Cuando hay algo nuevo, la pestaña pone <b>Opciones •</b>.</dd>
   </dl>
 
   <h2>3. ¿Qué calidad elijo?</h2>
@@ -103,6 +119,10 @@
     <dd>Has recibido la carpeta del código, no el programa. El archivo correcto es <b>DescargadorVOD-…-PARA-COMPARTIR.zip</b> y dentro trae <b>DescargadorYouTube.exe</b>.</dd>
     <dt>Error en un vídeo concreto</dt>
     <dd>Puede ser privado, tener restricción de edad o no estar disponible en tu país. Esos no se pueden descargar.</dd>
+    <dt>Instagram da error o dice que inicies sesión</dt>
+    <dd>Elige <b>Firefox</b> en <b>Opciones → Sesión del navegador</b>, abre Instagram en Firefox y comprueba que ves el post. Si ya lo tenías, espera unos minutos (Instagram limita las descargas seguidas) y actualiza el motor en Opciones: Instagram cambia a menudo.</dd>
+    <dt>"Es un perfil, no un post"</dt>
+    <dd>Has pegado el enlace de una cuenta. Abre el post o reel concreto y copia su enlace.</dd>
     <dt>Error en un VOD de Twitch</dt>
     <dd>Puede haber caducado (Twitch borra los VODs pasados unos días o semanas). Si es solo para suscriptores y lo estás, activa la sesión del navegador en Opciones.</dd>
     <dt>El antivirus lo bloquea</dt>
@@ -110,9 +130,9 @@
   </dl>
 
   <h2>5. Uso responsable</h2>
-  <p>Úsalo para tus propios vídeos, contenido con licencia libre o material que tengas permiso para guardar. Descargar música, películas o vídeos con derechos de autor sin permiso va contra las normas de YouTube y puede ser ilegal.</p>
+  <p>Úsalo para tus propios vídeos, contenido con licencia libre o material que tengas permiso para guardar. Descargar música, películas o vídeos con derechos de autor sin permiso va contra las normas de YouTube e Instagram y puede ser ilegal.</p>
 
-  <footer>Hecho con yt-dlp y FFmpeg, herramientas gratuitas y de código abierto.</footer>
+  <footer>Hecho con yt-dlp, gallery-dl y FFmpeg, herramientas gratuitas y de código abierto.</footer>
 </main>
 </body>
 </html>
