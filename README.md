@@ -34,7 +34,7 @@ Hay una versión para descargar en el propio iPhone con **a-Shell** y un **Atajo
 ## Publicar una versión nueva
 
 1. Sube `VERSION` en `descargador_youtube.py` (p. ej. `"1.6"`), el nombre del zip en `crear_exe.bat` y `Guia.html`, y escribe las novedades en `.github/notas_release.md`.
-2. Crea la etiqueta `v1.6` (en GitHub: **Releases → Draft a new release → Choose a tag**, o con `git tag v1.6 && git push origin v1.6`).
+2. En GitHub: pestaña **Actions → Crear release → Run workflow** (o sube la etiqueta `v1.6`).
 3. GitHub compila el `.exe` en Windows, comprueba que arranca y deja la Release como **borrador** con el zip (pestaña **Actions** para ver el progreso, unos 10 minutos).
 4. Prueba el zip del borrador y pulsa **Publish release**.
 
