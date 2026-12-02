@@ -32,26 +32,32 @@ Funciona con **a-Shell**, una app gratuita de la App Store que ejecuta Python, y
 
    Si pone **Listo: 1 vídeo**, todo funciona. El archivo está en **Archivos → En mi iPhone → a-Shell → Descargas → _nuevo**.
 
-## 2. Crear el Atajo "Descargar Vortexs" (una sola vez)
+## 2. Crear los dos Atajos (una sola vez)
 
-Abre la app **Atajos** → **+** (nuevo atajo) y ponle de nombre **Descargar Vortexs**. Añade estas acciones en orden:
+El Atajo que lanza la descarga no espera a que a-Shell termine, así que se usan dos: **Descargar Vortexs** lanza la descarga y, al acabar, el descargador abre solo **Guardar Vortexs**, que lo pasa a Fotos.
 
-1. Pulsa **ⓘ** (Detalles) y activa **Mostrar en hoja de compartir**. Arriba, en "Recibir", deja solo **URL** y **Texto**. En "Si no hay entrada", elige **Obtener portapapeles**.
-2. **Elegir del menú** con dos opciones: `Vídeo` y `Solo audio`.
-   - Debajo de **Vídeo**, añade la acción **Texto** y escribe: `video`
-   - Debajo de **Solo audio**, añade la acción **Texto** y escribe: `mp3`
-3. Busca **a-Shell** en las acciones y añade **Execute Command**. En el comando escribe:
+### Atajo 1: "Descargar Vortexs"
 
-   `python descargar.py "`**Entrada del atajo**`" `**Resultado del menú**
+1. En **Atajos**, pulsa **+** y ponle de nombre `Descargar Vortexs`.
+2. Pulsa **ⓘ** (en la barra de abajo; si no la ves, baja el panel de acciones) y activa **Mostrar en hoja de compartir**. En la tarjeta "Recibir…" deja **Texto**, **URL** y **Páginas web de Safari**, y en "Si no hay datos de entrada" elige **Obtener portapapeles**.
+3. Añade **Seleccionar en el menú** (busca `menú`) con las opciones `Vídeo` y `Solo audio`.
+4. Debajo de **Vídeo**, una acción **Texto** con `video`. Debajo de **Solo audio**, otra **Texto** con `mp3`.
+5. Debajo de **Terminar menú**, la acción de a-Shell **Execute Command** con este comando, **en una sola línea y sin pulsar Intro**:
 
-   (Las palabras en negrita son variables: tócalas en la barra de variables encima del teclado, no las escribas.) Si la acción tiene una opción para abrir a-Shell, actívala: las descargas largas van mejor con la app abierta.
-4. **Obtener contenido de la carpeta** → elige la carpeta **En mi iPhone → a-Shell → Descargas → _nuevo**.
-5. **Si** · **Resultado del menú** · **es** · `video`
-   - Dentro del "Si": **Guardar en álbum de fotos** (con el contenido de la carpeta).
-   - En "De lo contrario": **Mostrar notificación** con el texto `Audio guardado en Archivos > a-Shell > Descargas`.
-6. Otra acción **Execute Command** de a-Shell con el comando: `python descargar.py archivar`
+   `python ~/Documents/descargar.py` (espacio) **Resultado del menú** (espacio) **Entrada de atajo**
 
-   (Pasa lo descargado de `_nuevo` a `Descargas` para que no se vuelva a guardar la próxima vez.)
+   Las palabras en negrita son variables: se tocan en la fila de botones de encima del teclado.
+
+### Atajo 2: "Guardar Vortexs"
+
+Tiene que llamarse **exactamente** así.
+
+1. **+** → nombre `Guardar Vortexs`.
+2. **Obtener contenido de la carpeta** → **En mi iPhone → a-Shell → Descargas → _nuevo**.
+3. **Guardar en álbum de fotos** (con **Contenido de la carpeta**).
+4. a-Shell **Execute Command** con: `python ~/Documents/descargar.py archivar`
+
+El audio no pasa por Fotos: se queda en **Archivos → a-Shell → Descargas**.
 
 ## 3. Uso diario
 
