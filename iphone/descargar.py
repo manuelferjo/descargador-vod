@@ -141,6 +141,19 @@ def bajar_fotos(url):
     return contador["n"]
 
 
+def bajar_ytdlp(yt_dlp, url, opts):
+    """Descarga con yt-dlp. Devuelve (vídeos/audios bajados, texto del error o "")."""
+    if os.environ.get("DVOD_FALLA_MP3") and any(pp.get("preferredcodec") == "mp3" for pp in opts.get("postprocessors", [])):
+        opts["postprocessor_args"] = {"extractaudio": ["-c:a", "codec_que_no_existe"]}   # solo para pruebas
+    try:
+        with yt_dlp.YoutubeDL(opts) as ydl:
+            info = ydl.extract_info(url, download=True) or {}
+        entradas = [e for e in (info.get("entries") or []) if e] if info.get("_type") == "playlist" else [info]
+        return sum(1 for e in entradas if e.get("requested_downloads")), ""
+    except Exception as e:
+        return 0, str(e)
+
+
 def descargar(url, modo, alto):
     import yt_dlp
     ffmpeg = hay_ffmpeg(yt_dlp)
@@ -158,19 +171,16 @@ def descargar(url, modo, alto):
         except Exception as e:
             print(f"   (fotos: {e})")
     aviso("Buscando vídeos…")
-    videos, error = 0, ""
-    try:
-        with yt_dlp.YoutubeDL(opciones_ytdlp(modo, alto, ffmpeg, instagram)) as ydl:
-            info = ydl.extract_info(url, download=True) or {}
-        entradas = [e for e in (info.get("entries") or []) if e] if info.get("_type") == "playlist" else [info]
-        videos = sum(1 for e in entradas if e.get("requested_downloads"))
-    except Exception as e:
-        error = str(e)
+    videos, error = bajar_ytdlp(yt_dlp, url, opciones_ytdlp(modo, alto, ffmpeg, instagram))
+    if modo == "mp3" and ffmpeg and not videos and "conver" in error.lower():
+        # El FFmpeg de a-Shell no trae el codificador de MP3: se guarda el audio en M4A.
+        aviso("Este iPhone no puede convertir a MP3: guardo el audio en M4A (se escucha igual).")
+        videos, error = bajar_ytdlp(yt_dlp, url, opciones_ytdlp(modo, alto, False, instagram))
     if not fotos and not videos:
         aviso("No se ha descargado nada.")
         if error:
             print("   " + error[:300])
-        if instagram:
+        if instagram and not any(k in error.lower() for k in ("conver", "postprocess", "ffmpeg")):
             print("   Instagram suele pedir sesión. Mira la guía: «Instagram en el iPhone».")
         return False
     partes = [f"{videos} {'audio' if modo == 'mp3' else 'vídeo'}{'s' if videos != 1 else ''}" if videos else "",
