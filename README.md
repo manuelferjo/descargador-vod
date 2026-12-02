@@ -27,6 +27,10 @@ Si Windows dice "Windows protegió su PC": **Más información** → **Ejecutar 
 - **Se actualiza solo** (desde la v1.4): al abrirse mira si hay una Release nueva en este repositorio y, si aceptas, la descarga, la instala y se vuelve a abrir.
 - **Actualizar los motores** (yt-dlp y gallery-dl) desde la propia app cuando YouTube o Instagram cambian algo.
 
+## En el iPhone
+
+Hay una versión para descargar en el propio iPhone con **a-Shell** y un **Atajo**: ver **[iphone/](iphone/)**.
+
 ## Publicar una versión nueva
 
 1. Sube `VERSION` en `descargador_youtube.py` (p. ej. `"1.5"`), y el nombre del zip en `crear_exe.bat` y `Guia.html`.
