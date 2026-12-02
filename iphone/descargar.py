@@ -9,18 +9,21 @@ Uso en a-Shell:
     python descargar.py archivar          -> mueve lo descargado de "_nuevo" a "Descargas"
     python descargar.py actualizar        -> actualiza los motores (yt-dlp y gallery-dl)
 
-Los archivos nuevos quedan en Descargas/_nuevo para que el Atajo los guarde en Fotos;
-después el Atajo ejecuta "archivar" y pasan a Descargas.
+Al terminar un vídeo, abre el atajo "Guardar Vortexs", que pasa lo de Descargas/_nuevo a Fotos
+y después ejecuta "archivar". (El Atajo que lanza la descarga no espera a que a-Shell termine,
+por eso el guardado va en un segundo atajo.) El audio se queda en Descargas.
 """
 
 import os
 import re
 import shutil
 import sys
+import urllib.parse
 
 CARPETA = os.path.join(os.path.expanduser("~"), "Documents", "Descargas")
 NUEVO = os.path.join(CARPETA, "_nuevo")
 COOKIES = os.path.join(os.path.expanduser("~"), "Documents", "cookies.txt")   # opcional, para Instagram
+ATAJO_GUARDAR = "Guardar Vortexs"   # segundo atajo: guarda _nuevo en Fotos y archiva
 CALIDADES = {"2160": 2160, "4k": 2160, "1440": 1440, "1080": 1080, "720": 720, "480": 480, "360": 360,
              "max": None, "video": 1080, "vídeo": 1080}
 
@@ -47,6 +50,14 @@ def archivar():
             destino = os.path.join(CARPETA, f"{base} ({n}){ext}")
             n += 1
         shutil.move(origen, destino)
+
+
+def abrir_atajo(nombre):
+    """Lanza un atajo de la app Atajos (a-Shell abre las URL shortcuts://)."""
+    url = "shortcuts://run-shortcut?name=" + urllib.parse.quote(nombre)
+    if os.system(f"open '{url}'") != 0:
+        import webbrowser
+        webbrowser.open(url)
 
 
 def hay_ffmpeg(yt_dlp):
@@ -191,7 +202,13 @@ def main(args):
     for i, url in enumerate(urls, 1):
         aviso(f"[{i}/{len(urls)}] {url}")
         ok += bool(descargar(url.rstrip(".,)"), modo, alto))
-    aviso(f"Terminado: {ok}/{len(urls)}. Archivos en: Archivos > a-Shell > Descargas")
+    nuevos = [f for f in os.listdir(NUEVO) if not f.startswith(".") and not f.endswith((".part", ".ytdl"))]
+    if modo == "mp3" or not nuevos or "nofotos" in resto:
+        archivar()
+        aviso(f"Terminado: {ok}/{len(urls)}. Archivos en: Archivos > a-Shell > Descargas")
+        return
+    aviso(f"Terminado: {ok}/{len(urls)}. Guardando en Fotos…")
+    abrir_atajo(ATAJO_GUARDAR)
 
 
 if __name__ == "__main__":
