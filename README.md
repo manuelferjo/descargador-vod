@@ -1,6 +1,6 @@
-# Descargador VOD · YouTube y Twitch
+# Descargador VOD · YouTube, Twitch e Instagram
 
-Programa para Windows que descarga vídeos de **YouTube** y **VODs/clips de Twitch** en la calidad que quieras (con prioridad a **60 fps**) o solo el audio en **MP3**, enteros o **solo un fragmento** (por ejemplo, del minuto 45 a la 1:55:00).
+Programa para Windows que descarga vídeos de **YouTube**, **VODs/clips de Twitch** y **reels, vídeos y fotos de Instagram** en la calidad que quieras (con prioridad a **60 fps**) o solo el audio en **MP3**, enteros o **solo un fragmento** (por ejemplo, del minuto 45 a la 1:55:00).
 
 Interfaz con el estilo de Vortexs (el mismo que Stream Delay).
 
@@ -16,6 +16,7 @@ Si Windows dice "Windows protegió su PC": **Más información** → **Ejecutar 
 ## Qué hace
 
 - YouTube y Twitch (VODs y clips), vídeo MP4 o MP3, varias calidades.
+- **Instagram** (desde la v1.5): reels, posts, carruseles e historias. Las fotos se bajan en tamaño original (con gallery-dl) y los vídeos con la calidad elegida (con yt-dlp). Funciona mejor con la sesión de Firefox.
 - **60 fps primero**: si la calidad elegida no los tiene, sube a la más cercana que sí.
 - **Fragmentos** con Desde / Hasta. Si el enlace lleva tiempo (`?t=1h45m00s`), se rellena solo.
 - **Vista previa** (miniatura, título y duración) al pegar el enlace.
@@ -24,7 +25,11 @@ Si Windows dice "Windows protegió su PC": **Más información** → **Ejecutar 
 - **Priorizar H.264**: el vídeo se abre en cualquier PC y editor; si llega en HEVC/AV1 se convierte.
 - **Sesión del navegador** (Firefox, Chrome, Edge…) para vídeos que piden iniciar sesión.
 - **Se actualiza solo** (desde la v1.4): al abrirse mira si hay una Release nueva en este repositorio y, si aceptas, la descarga, la instala y se vuelve a abrir.
-- **Actualizar el motor** (yt-dlp) desde la propia app cuando YouTube cambia algo.
+- **Actualizar los motores** (yt-dlp y gallery-dl) desde la propia app cuando YouTube o Instagram cambian algo.
+
+## En el iPhone
+
+Hay una versión para descargar en el propio iPhone con **a-Shell** y un **Atajo**: ver **[iphone/](iphone/)**.
 
 ## Publicar una versión nueva
 
@@ -42,12 +47,12 @@ Requisitos: Python 3, y FFmpeg (`winget install ffmpeg`).
 crear_exe.bat
 ```
 
-Instala `yt-dlp`, `pillow` y `pyinstaller`, genera el `.exe` y crea el zip para compartir.
+Instala `yt-dlp`, `gallery-dl`, `pillow` y `pyinstaller`, genera el `.exe` y crea el zip para compartir.
 
-Para probarlo sin compilar: `pip install yt-dlp pillow` y `python descargador_youtube.py`.
+Para probarlo sin compilar: `pip install yt-dlp gallery-dl pillow` y `python descargador_youtube.py`.
 
 ## Uso responsable
 
 Úsalo para tus propios vídeos o contenido que tengas permiso para guardar.
 
-Hecho con [yt-dlp](https://github.com/yt-dlp/yt-dlp) y [FFmpeg](https://ffmpeg.org/). Fuentes Outfit, Plus Jakarta Sans y JetBrains Mono bajo licencia OFL (en `res/`).
+Hecho con [yt-dlp](https://github.com/yt-dlp/yt-dlp), [gallery-dl](https://github.com/mikf/gallery-dl) y [FFmpeg](https://ffmpeg.org/). Fuentes Outfit, Plus Jakarta Sans y JetBrains Mono bajo licencia OFL (en `res/`).

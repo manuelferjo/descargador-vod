@@ -1,16 +1,18 @@
 """
-Descargador VOD (YouTube y Twitch) - Vídeo (varias calidades) y MP3, entero o solo un fragmento.
+Descargador VOD (YouTube, Twitch e Instagram) - Vídeo (varias calidades) y MP3, entero o solo
+un fragmento, y las fotos de los posts de Instagram.
 Interfaz con el estilo "Vortexs" (el mismo de Stream Delay): fondo casi negro, tarjetas oscuras,
 degradado violeta (#C09AFD) -> amarillo (#EDE103) y fuentes Outfit / Plus Jakarta Sans / JetBrains Mono.
 Todo se dibuja con Pillow para no depender de los controles grises de Windows.
 
-Requisitos:  pip install yt-dlp pillow   +   FFmpeg instalado y en el PATH
+Requisitos:  pip install yt-dlp gallery-dl pillow   +   FFmpeg instalado y en el PATH
 Uso:         python descargador_youtube.py
 """
 
 import ctypes
 import io
 import json
+import logging
 import math
 import os
 import queue
@@ -33,13 +35,14 @@ from tkinter import filedialog, messagebox
 
 from PIL import Image, ImageChops, ImageDraw, ImageFont, ImageOps, ImageTk
 
-VERSION = "1.4"
+VERSION = "1.5"
 VERSION = os.environ.get("DVOD_VERSION_PRUEBA") or VERSION   # solo para probar el actualizador
 REPO = "manuelferjo/descargador-vod"                           # de aquí salen las actualizaciones
 PAGINA_DESCARGA = f"https://github.com/{REPO}/releases/latest"
 TITULO = "Descargador VOD · Vortexs"
 APP_DATA = os.path.join(os.environ.get("LOCALAPPDATA") or os.path.expanduser("~"), "DescargadorVOD")
 MOTOR_ZIP = os.path.join(APP_DATA, "yt-dlp.zip")      # motor actualizado desde la app
+FOTOS_ZIP = os.path.join(APP_DATA, "gallery-dl.zip")  # motor de fotos actualizado desde la app
 CONFIG = os.path.join(APP_DATA, "config.json")
 
 
@@ -55,20 +58,20 @@ def _leer_version(txt):
     return m.group(1) if m else None
 
 
-def version_en_zip(ruta):
-    """Versión de yt-dlp dentro de un zip descargado (o None si no es válido)."""
+def version_en_zip(ruta, paquete="yt_dlp"):
+    """Versión de un motor dentro de un zip descargado (o None si no es válido)."""
     try:
         with zipfile.ZipFile(ruta) as z:
-            return _leer_version(z.read("yt_dlp/version.py").decode("utf-8", "replace"))
+            return _leer_version(z.read(f"{paquete}/version.py").decode("utf-8", "replace"))
     except (OSError, KeyError, zipfile.BadZipFile):
         return None
 
 
-def version_incluida():
-    """Versión del yt-dlp que va dentro del programa, leída sin importarlo."""
+def version_incluida(paquete="yt_dlp"):
+    """Versión del motor que va dentro del programa, leída sin importarlo."""
     import importlib.util
     try:
-        spec = importlib.util.find_spec("yt_dlp")
+        spec = importlib.util.find_spec(paquete)
     except (ImportError, ValueError):
         return None
     for d in (spec.submodule_search_locations or []) if spec else []:
@@ -80,13 +83,13 @@ def version_incluida():
 
 
 class _MotorFinder:
-    """Hace que 'import yt_dlp' cargue el zip actualizado antes que el incluido en el .exe."""
+    """Hace que 'import <paquete>' cargue el zip actualizado antes que el incluido en el .exe."""
 
-    def __init__(self, zpath):
-        self.zpath, self.cache = zpath, {}
+    def __init__(self, zpath, paquete):
+        self.zpath, self.paquete, self.cache = zpath, paquete, {}
 
     def find_spec(self, name, path=None, target=None):
-        if name != "yt_dlp" and not name.startswith("yt_dlp."):
+        if name != self.paquete and not name.startswith(self.paquete + "."):
             return None
         partes = name.split(".")
         sub = os.path.join(self.zpath, *partes[:-1]) if len(partes) > 1 else self.zpath
@@ -100,29 +103,31 @@ class _MotorFinder:
         return zi.find_spec(name, target)
 
 
-def _cargar_motor():
+def _cargar_motor(zpath, paquete, modulos):
     """Usa el motor actualizado si existe y es más nuevo que el incluido. Devuelve su versión o None."""
-    zv = version_en_zip(MOTOR_ZIP) if os.path.isfile(MOTOR_ZIP) else None
+    import importlib
+    zv = version_en_zip(zpath, paquete) if os.path.isfile(zpath) else None
     if not zv:
         return None
-    iv = version_incluida()
+    iv = version_incluida(paquete)
     if iv and version_tupla(zv) <= version_tupla(iv):
         return None  # el que va dentro del programa es igual o más nuevo
-    finder = _MotorFinder(MOTOR_ZIP)
+    finder = _MotorFinder(zpath, paquete)
     sys.meta_path.insert(0, finder)
     try:
-        import yt_dlp  # noqa: F401
-        import yt_dlp.utils  # noqa: F401
+        for m in modulos:
+            importlib.import_module(m)
         return zv
     except Exception:
         # Si el actualizado falla, se vuelve al incluido.
         sys.meta_path.remove(finder)
-        for k in [k for k in sys.modules if k == "yt_dlp" or k.startswith("yt_dlp.")]:
+        for k in [k for k in sys.modules if k == paquete or k.startswith(paquete + ".")]:
             del sys.modules[k]
         return None
 
 
-MOTOR_ACTUALIZADO = _cargar_motor()
+MOTOR_ACTUALIZADO = _cargar_motor(MOTOR_ZIP, "yt_dlp", ("yt_dlp", "yt_dlp.utils"))
+FOTOS_ACTUALIZADO = _cargar_motor(FOTOS_ZIP, "gallery_dl", ("gallery_dl", "gallery_dl.job"))
 
 try:
     import yt_dlp
@@ -130,6 +135,14 @@ try:
     from yt_dlp.utils import download_range_func
 except ImportError:
     yt_dlp = None
+
+# Motor de fotos (gallery-dl): yt-dlp solo baja vídeos, así que las fotos de Instagram van por aquí.
+try:
+    import gallery_dl.config as gdl_config
+    import gallery_dl.job as gdl_job
+    import gallery_dl.version as gdl_version
+except Exception:
+    gdl_job = None
 
 # Procesos (FFmpeg) que lanza yt-dlp, para poder pararlos al cancelar.
 PROCESOS = weakref.WeakSet()
@@ -171,6 +184,22 @@ def ultima_version_programa():
     if not zips:
         raise ValueError("la versión publicada no trae el zip")
     return {"tag": d["tag_name"], "url": zips[0]["browser_download_url"], "size": zips[0].get("size") or 0}
+
+
+def version_fotos():
+    return gdl_version.__version__ if gdl_job else "?"
+
+
+def ultima_version_fotos():
+    """Última gallery-dl publicada en PyPI: (versión, url del .whl, que es un zip importable)."""
+    req = urllib.request.Request("https://pypi.org/pypi/gallery-dl/json", headers={"User-Agent": "DescargadorVOD"})
+    with urllib.request.urlopen(req, timeout=15) as r:
+        d = json.load(r)
+    whl = [u["url"] for u in d.get("urls", [])
+           if u.get("packagetype") == "bdist_wheel" and u.get("url", "").endswith(".whl")]
+    if not whl:
+        raise ValueError("la versión publicada no trae el paquete")
+    return d["info"]["version"], whl[0]
 
 
 def ultima_version_motor():
@@ -904,6 +933,58 @@ def nombre_codec(vc):
     return vc.split(".")[0].upper() if vc and vc != "none" else ""
 
 
+RE_INSTAGRAM = re.compile(r"^(?:https?://)?(?:www\.|m\.)?instagram\.com/", re.I)
+RE_IG_POST = re.compile(r"instagram\.com/(?:share/)?(?:[^/?#]+/)?(p|reels?|tv)/([^/?#]+)", re.I)
+
+
+def es_instagram(url):
+    return bool(RE_INSTAGRAM.match((url or "").strip()))
+
+
+def tipo_instagram(url):
+    """'post' (puede llevar fotos y vídeos), 'reel' (solo vídeo), 'historia' o 'perfil' (no admitido)."""
+    if "/stories/" in url.lower():
+        return "historia"
+    m = RE_IG_POST.search(url)
+    if m:
+        return "post" if m.group(1).lower() == "p" else "reel"
+    if re.search(r"instagram\.com/share/[^/?#]+", url, re.I):
+        return "post"
+    return "perfil"
+
+
+def resolver_instagram(url):
+    """Los enlaces /share/… de la app redirigen al post real; yt-dlp solo entiende el real."""
+    if "/share/" not in url.lower():
+        return url
+    try:
+        req = urllib.request.Request(url, headers={
+            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+                          "(KHTML, like Gecko) Chrome/131.0 Safari/537.36",
+            "Sec-Fetch-Mode": "navigate", "Sec-Fetch-Site": "same-origin", "Sec-Fetch-Dest": "document"})
+        with urllib.request.urlopen(req, timeout=15) as r:
+            final = r.geturl()
+        if RE_IG_POST.search(final) and "/share/" not in final.lower():
+            return final
+    except Exception:
+        pass
+    return url
+
+
+class _LogErrores(logging.Handler):
+    """Recoge los errores que gallery-dl escribe en el log (no lanza excepciones)."""
+
+    def __init__(self):
+        super().__init__(logging.ERROR)
+        self.msgs = []
+
+    def emit(self, record):
+        try:
+            self.msgs.append(record.getMessage())
+        except Exception:
+            pass
+
+
 def pista_error(msg, url, navegador):
     """Consejo para el usuario según el error."""
     b = msg.lower()
@@ -917,6 +998,20 @@ def pista_error(msg, url, navegador):
         return f"No se encontró la sesión de {nombre}. ¿Está instalado y con la sesión iniciada?"
     if "sign in to confirm" in b or "not a bot" in b:
         return "YouTube pide iniciar sesión: en Opciones elige tu navegador en «Sesión del navegador»."
+    if es_instagram(url):
+        if "/stories/" in url.lower() and not navegador:
+            return "Las historias solo se ven con sesión: en Opciones elige tu navegador (mejor Firefox)."
+        if any(k in b for k in ("login", "log in", "logged-in", "empty media", "401", "authrequired",
+                                 "authenticated", "redirect", "rate", "429", "checkpoint", "challenge")):
+            if not navegador:
+                return ("Instagram pide iniciar sesión: en Opciones elige el navegador donde tengas "
+                        "Instagram abierto (mejor Firefox).")
+            return ("Instagram no lo da con esa sesión: abre Instagram en el navegador, comprueba que ves "
+                    "el post y reinténtalo en unos minutos. Si sigue, actualiza el motor en Opciones.")
+        if "perfil" in b:
+            return ""
+        if "not found" in b or "404" in b:
+            return "El post no existe, se ha borrado o es de una cuenta privada que no sigues."
     if "twitch" in url.lower() and ("subscri" in b or "403" in b):
         return "Puede ser un VOD solo para suscriptores: activa la sesión del navegador en Opciones."
     if "private video" in b:
@@ -1025,6 +1120,7 @@ class App(tk.Tk):
         self.preview_url, self.preview_dur, self.preview_meta, self.preview_gen = None, None, "", 0
         self._t_url, self._debounce = None, None
         self.motor_nueva = None
+        self.fotos_nueva = None
         self.prog_nueva = None
         self.actualizando = False
 
@@ -1144,7 +1240,7 @@ class App(tk.Tk):
                 text(img, (S(x + 20), S(y + 20)), titulo, cap, MUTED)
 
         if self.pagina == "dl":
-            card(20, 134, 440, 170, "ENLACES · YOUTUBE O TWITCH")
+            card(20, 134, 440, 170, "ENLACES · YOUTUBE, TWITCH O INSTAGRAM")
             card(20, 316, 440, 136, "FORMATO")
             card(20, 464, 440, 164, "FRAGMENTO", accent=self.frag_on)
             col = MUTED if self.frag_on else DIM
@@ -1160,12 +1256,12 @@ class App(tk.Tk):
         else:
             card(20, 134, 440, 150, "SESIÓN DEL NAVEGADOR")
             text(img, (S(36), S(176)), "Úsala si YouTube te pide iniciar sesión («no soy un bot»),", nota, MUTED)
-            text(img, (S(36), S(193)), "o para vídeos +18 y VODs de Twitch solo para suscriptores.", nota, MUTED)
+            text(img, (S(36), S(193)), "para vídeos +18, VODs de suscriptores de Twitch e Instagram.", nota, MUTED)
             text(img, (S(36), S(264)), "Firefox es el que mejor funciona. Con Chrome o Edge, ciérralos antes.", nota, DIM)
             card(20, 296, 440, 96, "COMPATIBILIDAD")
             text(img, (S(36), S(366)), "Sin esto, YouTube puede usar AV1, que va a tirones en PCs antiguos.", nota, DIM)
             card(20, 404, 440, 96, "CARPETA DE DESCARGA")
-            card(20, 512, 440, 134, "ACTUALIZACIONES")
+            card(20, 512, 440, 160, "ACTUALIZACIONES")
         return img
 
     def mostrar_pagina(self, p):
@@ -1288,8 +1384,13 @@ class App(tk.Tk):
         self.lbl_motor = Label(self, 36, 570, 200, 22, "opt", f"Motor yt-dlp {version_motor()}",
                                kind="semi", size=9, color=TEXT)
         self.lbl_motor2 = Label(self, 236, 570, 208, 22, "opt", "Comprobando…", size=8, anchor="rm")
-        self.btn_prog = VButton(self, 36, 600, 200, 34, "opt", "Buscar actualizaciones", self.boton_programa, size=9)
-        self.btn_motor = VButton(self, 244, 600, 200, 34, "opt", "Motor al día", self.actualizar_motor, size=9)
+        self.lbl_fotos = Label(self, 36, 594, 200, 22, "opt",
+                               f"Fotos gallery-dl {version_fotos()}" if gdl_job else "Fotos: no incluido",
+                               kind="semi", size=9, color=TEXT)
+        self.lbl_fotos2 = Label(self, 236, 594, 208, 22, "opt", "Comprobando…" if gdl_job else "—",
+                                size=8, anchor="rm")
+        self.btn_prog = VButton(self, 36, 626, 200, 34, "opt", "Buscar actualizaciones", self.boton_programa, size=9)
+        self.btn_motor = VButton(self, 244, 626, 200, 34, "opt", "Motor al día", self.actualizar_motor, size=9)
         self.btn_motor.enabled = False
         VButton(self, 20, 688, 214, 52, "opt", "Guía de uso", self.abrir_ayuda, size=9.5)
         VButton(self, 246, 688, 214, 52, "opt", "Abrir carpeta", self.abrir_carpeta, size=9.5)
@@ -1359,6 +1460,8 @@ class App(tk.Tk):
                          daemon=True).start()
 
     def cargar_preview(self, url, gen, nav, extra):
+        if es_instagram(url):
+            return self.cargar_preview_instagram(url, gen, nav, extra)
         try:
             opts = {"quiet": True, "no_warnings": True, "noplaylist": True, "skip_download": True}
             if nav:
@@ -1379,6 +1482,42 @@ class App(tk.Tk):
             partes = [sitio, "LISTA" if es_lista else "", duracion_txt(dur) if dur else "", autor]
             meta = " · ".join(p for p in partes if p)
             thumb = self.bajar_miniatura(info)
+            self.cola.put(("preview", (gen, "ok", titulo, meta, extra, thumb, dur)))
+        except Exception as e:
+            msg = limpiar_msg(e)
+            self.cola.put(("preview", (gen, "error", "No se pudo leer el enlace",
+                                       pista_error(msg, url, nav) or msg[:140], "", None, None)))
+
+    def cargar_preview_instagram(self, url, gen, nav, extra):
+        try:
+            if tipo_instagram(url) == "perfil":
+                self.cola.put(("preview", (gen, "error", "Es un perfil, no un post",
+                                           "Pega el enlace de un post o reel (Compartir → Copiar enlace)",
+                                           "", None, None)))
+                return
+            url = resolver_instagram(url)
+            opts = {"quiet": True, "no_warnings": True, "skip_download": True, "ignore_no_formats_error": True}
+            if nav:
+                opts["cookiesfrombrowser"] = (nav,)
+            with yt_dlp.YoutubeDL(opts) as y:
+                info = y.extract_info(url, download=False, process=False)
+            elementos = [e for e in (info.get("entries") or []) if e] if info.get("_type") == "playlist" else [info]
+            videos = sum(1 for e in elementos if e.get("formats") or e.get("url"))
+            fotos = len(elementos) - videos
+            primero = elementos[0] if elementos else info
+            texto = (info.get("description") or primero.get("description") or "").strip().splitlines()
+            usuario = info.get("channel") or primero.get("channel") or ""
+            titulo = texto[0][:90] if texto and texto[0] else (f"Post de @{usuario}" if usuario else "Post de Instagram")
+            dur = primero.get("duration") if len(elementos) == 1 and videos else None
+            partes = ["INSTAGRAM",
+                      f"{videos} VÍDEO{'S' if videos != 1 else ''}" if videos else "",
+                      f"{fotos} FOTO{'S' if fotos != 1 else ''}" if fotos else "",
+                      duracion_txt(dur) if dur else "",
+                      f"@{usuario}" if usuario else ""]
+            meta = " · ".join(p for p in partes if p)
+            if fotos and self.tipo == "mp3":
+                meta += " · LAS FOTOS NO VAN EN MP3"
+            thumb = self.bajar_miniatura(primero)
             self.cola.put(("preview", (gen, "ok", titulo, meta, extra, thumb, dur)))
         except Exception as e:
             msg = limpiar_msg(e)
@@ -1476,11 +1615,11 @@ class App(tk.Tk):
                 return
         messagebox.showinfo(
             "Ayuda",
-            "1. Copia el enlace del vídeo de YouTube o del VOD de Twitch.\n"
+            "1. Copia el enlace del vídeo de YouTube, del VOD de Twitch o del post/reel de Instagram.\n"
             "2. Pégalo arriba (Ctrl+V o 'Pegar enlace'). Puedes poner varios, uno por línea.\n"
             "3. Elige vídeo o MP3 y la calidad.\n"
             "4. Si solo quieres una parte, activa 'Solo una parte' y pon Desde / Hasta.\n"
-            "5. Pulsa Descargar.")
+            "5. Pulsa Descargar. En los posts de Instagram se bajan también las fotos.")
 
     def elegir_carpeta(self):
         d = filedialog.askdirectory(initialdir=self.carpeta())
@@ -1543,22 +1682,70 @@ class App(tk.Tk):
 
     # ---------- motor (yt-dlp) ----------
     def actualizar_motor(self):
+        if not (self.motor_nueva or self.fotos_nueva):
+            return
+        self.btn_motor.set_text("Descargando…")
+        self.btn_motor.set_enabled(False)
         if self.motor_nueva:
-            self.btn_motor.set_text("Descargando…")
-            self.btn_motor.set_enabled(False)
             self.lbl_motor2.set(f"Descargando {self.motor_nueva}…", MUTED)
-            threading.Thread(target=self.instalar_motor, args=(self.motor_nueva,), daemon=True).start()
+        if self.fotos_nueva:
+            self.lbl_fotos2.set(f"Descargando {self.fotos_nueva[0]}…", MUTED)
+        threading.Thread(target=self.instalar_motores, args=(self.motor_nueva, self.fotos_nueva),
+                         daemon=True).start()
+
+    def instalar_motores(self, tag, fotos):
+        hechos = []
+        if tag:
+            v = self.instalar_motor(tag)
+            if v:
+                hechos.append(f"yt-dlp {v}")
+        if fotos:
+            v = self.instalar_fotos(*fotos)
+            if v:
+                hechos.append(f"gallery-dl {v}")
+        if hechos:
+            self.cola.put(("motores", hechos))
 
     def buscar_actualizacion(self, manual):
         try:
             tag = ultima_version_motor()
+            if version_tupla(tag) > version_tupla(version_motor()):
+                self.cola.put(("motor", ("nueva", tag)))
+            else:
+                self.cola.put(("motor", ("aldia", tag)))
         except Exception as e:
             self.cola.put(("motor", ("error", "Sin conexión" if not manual else f"Error: {limpiar_msg(e)[:40]}")))
+        if gdl_job is None:
             return
-        if version_tupla(tag) > version_tupla(version_motor()):
-            self.cola.put(("motor", ("nueva", tag)))
-        else:
-            self.cola.put(("motor", ("aldia", tag)))
+        try:
+            v, url = ultima_version_fotos()
+            if version_tupla(v) > version_tupla(version_fotos()):
+                self.cola.put(("fotos", ("nueva", (v, url))))
+            else:
+                self.cola.put(("fotos", ("aldia", v)))
+        except Exception as e:
+            self.cola.put(("fotos", ("error", "Sin conexión" if not manual else f"Error: {limpiar_msg(e)[:40]}")))
+
+    def instalar_fotos(self, version, url):
+        tmp = FOTOS_ZIP + ".descarga"
+        try:
+            os.makedirs(APP_DATA, exist_ok=True)
+            req = urllib.request.Request(url, headers={"User-Agent": "DescargadorVOD"})
+            with urllib.request.urlopen(req, timeout=60) as r, open(tmp, "wb") as f:
+                shutil.copyfileobj(r, f)
+            v = version_en_zip(tmp, "gallery_dl")
+            if not v:
+                raise ValueError("el archivo descargado no es válido")
+            os.replace(tmp, FOTOS_ZIP)
+            self.cola.put(("fotos", ("instalado", v)))
+            return v
+        except Exception as e:
+            try:
+                os.remove(tmp)
+            except OSError:
+                pass
+            self.cola.put(("fotos", ("error", f"Falló: {limpiar_msg(e)[:40]}")))
+            return None
 
     def instalar_motor(self, tag):
         tmp = MOTOR_ZIP + ".descarga"
@@ -1573,18 +1760,22 @@ class App(tk.Tk):
                 raise ValueError("el archivo descargado no es válido")
             os.replace(tmp, MOTOR_ZIP)
             self.cola.put(("motor", ("instalado", v)))
+            return v
         except Exception as e:
             try:
                 os.remove(tmp)
             except OSError:
                 pass
             self.cola.put(("motor", ("error", f"Falló: {limpiar_msg(e)[:40]}")))
+            return None
 
     def marcar_pestana(self):
-        self.tabs.items[2] = "Opciones  •" if (self.prog_nueva or self.motor_nueva) else "Opciones"
+        nuevo = self.prog_nueva or self.motor_nueva or self.fotos_nueva
+        self.tabs.items[2] = "Opciones  •" if nuevo else "Opciones"
         self.tabs.render()
 
-    def boton_motor(self, nueva):
+    def boton_motor(self, _=None):
+        nueva = bool(self.motor_nueva or self.fotos_nueva)
         self.btn_motor.kind = "primary" if nueva else "ghost"
         self.btn_motor.set_text("Actualizar motor" if nueva else "Motor al día")
         self.btn_motor.set_enabled(bool(nueva))
@@ -1604,13 +1795,34 @@ class App(tk.Tk):
             self.motor_nueva = None
             self.lbl_motor2.set(f"{valor} instalado (al reiniciar)", GREEN)
             self.boton_motor(False)
-            if not self.descargando and messagebox.askyesno(
-                    "Motor actualizado", f"Se ha instalado yt-dlp {valor}.\n\n¿Reiniciar el programa ahora para usarlo?"):
-                self.reiniciar()
         elif tipo == "error":
             self.lbl_motor2.set(valor, (255, 120, 130))
             self.boton_motor(self.motor_nueva)
         self.marcar_pestana()
+
+    def evento_fotos(self, tipo, valor):
+        if tipo == "nueva":
+            self.fotos_nueva = valor
+            self.lbl_fotos2.set(f"Nueva: {valor[0]}", VIOLET_LIGHT)
+            if not self.descargando and not self.prog_nueva and not self.motor_nueva:
+                self.lbl_estado.set("Hay una actualización del motor de fotos: ve a Opciones.", VIOLET_LIGHT)
+        elif tipo == "aldia":
+            self.fotos_nueva = None
+            self.lbl_fotos2.set("Al día", GREEN)
+        elif tipo == "instalado":
+            self.fotos_nueva = None
+            self.lbl_fotos2.set(f"{valor} instalado (al reiniciar)", GREEN)
+        elif tipo == "error":
+            self.lbl_fotos2.set(valor, (255, 120, 130))
+        self.boton_motor()
+        self.marcar_pestana()
+
+    def motores_instalados(self, hechos):
+        self.boton_motor()
+        if not self.descargando and messagebox.askyesno(
+                "Motor actualizado",
+                f"Se ha instalado {' y '.join(hechos)}.\n\n¿Reiniciar el programa ahora para usarlo?"):
+            self.reiniciar()
 
     # ---------- actualizador del programa (GitHub Releases) ----------
     def buscar_todo(self, manual):
@@ -1847,6 +2059,10 @@ Remove-Item -LiteralPath $base -Recurse -Force -ErrorAction SilentlyContinue
                         self.preview.set(estado, titulo, (meta + extra) if estado == "ok" else meta, thumb)
                 elif tipo == "motor":
                     self.evento_motor(*valor)
+                elif tipo == "fotos":
+                    self.evento_fotos(*valor)
+                elif tipo == "motores":
+                    self.motores_instalados(valor)
                 elif tipo == "prog":
                     self.evento_prog(*valor)
                 elif tipo == "fin":
@@ -1926,6 +2142,11 @@ Remove-Item -LiteralPath $base -Recurse -Force -ErrorAction SilentlyContinue
 
     def _ver_info(self, info, *a, **k):
         """match_filter: guarda los datos del vídeo justo antes de descargarlo (para el % del fragmento)."""
+        # En un carrusel de Instagram las fotos llegan como "vídeos" sin formatos: se saltan
+        # (de las fotos se encarga gallery-dl).
+        if (info.get("_type") or "video") == "video" and "instagram" in (info.get("extractor_key") or "").lower() \
+                and not info.get("formats") and not info.get("url"):
+            return "es una foto"
         if info.get("duration"):
             self.info_actual = info
         return None
@@ -2085,6 +2306,151 @@ Remove-Item -LiteralPath $base -Recurse -Force -ErrorAction SilentlyContinue
         os.replace(tmp, ruta)
         self.cola.put(("progreso", 100))
 
+    def revisar_video(self, info, tipo, valor, rango, compat, prog):
+        """Tras bajar un vídeo: comprueba el códec real (y lo pasa a H.264 si hace falta) y lo anota."""
+        if not info:
+            return
+        codec = nombre_codec(info.get("vcodec"))
+        if tipo == "video":
+            ruta = (info.get("requested_downloads") or [{}])[0].get("filepath") or info.get("filepath")
+            real = codec_video(ruta) if ruta and os.path.isfile(ruta) else ""
+            if real:
+                codec = nombre_codec({"hevc": "hev1", "h264": "avc1", "av1": "av01"}.get(real, real))
+            if compat and real in ("hevc", "h265", "av1"):
+                self.cola.put(("log", f"   Viene en {codec}: convirtiendo a H.264 para que se abra en cualquier PC…"))
+                dur = self._dur_fragmento(rango) if rango else info.get("duration")
+                self.convertir_h264(ruta, dur, prog)
+                codec = "H.264 (convertido)"
+        if tipo == "video" and info.get("height"):
+            alto, fps = info["height"], round(info.get("fps") or 0)
+            nota = ""
+            if valor and alto > valor:
+                nota = f"  (subido desde {valor}p para tener {fps} fps)"
+            elif fps and fps < 50:
+                nota = "  (el vídeo original no tiene 60 fps)"
+            self.cola.put(("log", f"   Formato: {alto}p · {fps or '?'} fps · {codec}{nota}"))
+
+    # ---------- Instagram ----------
+    def descargar_instagram(self, url, tipo, valor, carpeta, rango, exacto, nav, compat, prog):
+        """Post/reel/historia de Instagram: las fotos con gallery-dl y los vídeos con yt-dlp.
+        Devuelve un resumen para el registro; lanza una excepción si no se ha bajado nada."""
+        clase = tipo_instagram(url)
+        if clase == "perfil":
+            raise ValueError("Es el enlace de un perfil, no de un post: pega el de un post o reel concreto "
+                             "(en Instagram: ··· o Compartir → Copiar enlace).")
+        url = resolver_instagram(url)
+        fotos, error_fotos = 0, ""
+        if tipo == "video" and clase != "reel":
+            if gdl_job is None:
+                error_fotos = "este programa no incluye el motor de fotos"
+            else:
+                self.cola.put(("indeterminado", None))
+                self.cola.put(("estado", f"{self.prefijo} Buscando fotos en el post…"))
+                try:
+                    fotos = self.bajar_fotos(url, carpeta, nav)
+                except Exception as e:
+                    error_fotos = limpiar_msg(e)
+                if self.cancelar.is_set():
+                    raise Cancelado()
+                if fotos:
+                    self.cola.put(("log", f"   Fotos: {fotos} guardada{'s' if fotos != 1 else ''}"))
+
+        self.cola.put(("progreso", 0))
+        self.cola.put(("estado", f"{self.prefijo} Buscando vídeos…"))
+        opts = self.opciones(tipo, valor, carpeta, True, rango, exacto, nav, compat, prog)
+        opts["ignore_no_formats_error"] = True   # posts que solo tienen fotos
+        # Instagram no da título ("Video by …"): el archivo se llama como las fotos, cuenta + código.
+        opts["outtmpl"] = re.sub(r"%\(title\)\.\d+s", "%(channel,uploader_id|instagram)s", opts["outtmpl"])
+        videos, error_videos, titulo = 0, "", ""
+        try:
+            with yt_dlp.YoutubeDL(opts) as ydl:
+                info = ydl.extract_info(url, download=True)
+            if self.cancelar.is_set():
+                raise Cancelado()
+            info = info or {}
+            usuario = info.get("channel") or ""
+            nombre = {"reel": "reel", "historia": "historia"}.get(clase, "post")
+            titulo = f"{nombre} de @{usuario}" if usuario else (info.get("title") or "")
+            entradas = [e for e in (info.get("entries") or []) if e] if info.get("_type") == "playlist" else [info]
+            for e in entradas:
+                if e.get("requested_downloads"):
+                    videos += 1
+                    self.revisar_video(e, tipo, valor, rango, compat, prog)
+        except Exception as e:
+            if self.cancelar.is_set() or isinstance(e, Cancelado):
+                raise
+            error_videos = limpiar_msg(e)
+
+        if not fotos and not videos:
+            # Se muestra el error más útil: el de vídeos suele traer el motivo (sesión, privado…).
+            if tipo == "mp3" and not error_videos:
+                raise ValueError("Ese post no tiene vídeo, solo fotos: elige «Vídeo MP4» para bajar las fotos.")
+            raise ValueError(error_videos or error_fotos or "No se encontró nada que descargar en ese enlace.")
+        if error_fotos and clase != "reel" and tipo == "video":
+            self.cola.put(("log", f"   (No se pudieron comprobar las fotos: {error_fotos[:120]})"))
+        if error_videos and not videos and clase == "reel":
+            raise ValueError(error_videos)
+        partes = []
+        if videos:
+            partes.append(f"{videos} {'audio' if tipo == 'mp3' else 'vídeo'}{'s' if videos != 1 else ''}")
+        if fotos:
+            partes.append(f"{fotos} foto{'s' if fotos != 1 else ''}")
+        return f"{titulo or 'Instagram'} ({' y '.join(partes)})"
+
+    def bajar_fotos(self, url, carpeta, nav):
+        """Baja solo las fotos de un post de Instagram con gallery-dl. Devuelve cuántas hay en la carpeta
+        (nuevas o que ya estaban). Los vídeos los baja yt-dlp, que permite elegir calidad."""
+        app = self
+
+        class Contador:
+            n = 0
+
+            def start(self, path):
+                pass
+
+            def skip(self, path):
+                Contador.n += 1
+
+            def success(self, path):
+                Contador.n += 1
+
+            def progress(self, *a):
+                pass
+
+        class Trabajo(gdl_job.DownloadJob):
+            def handle_url(self, u, kwdict):
+                if app.cancelar.is_set():
+                    raise Cancelado()
+                num, total = kwdict.get("num") or 1, kwdict.get("count") or 1
+                app.cola.put(("estado", f"{app.prefijo} Bajando foto {num} de {total}…"))
+                app.cola.put(("progreso", min(100, 100 * (num - 1) / max(1, total))))
+                return super().handle_url(u, kwdict)
+
+        gdl_config.clear()
+        gdl_config.set(("output",), "mode", "null")
+        gdl_config.set(("output",), "progress", False)
+        gdl_config.set(("extractor",), "base-directory", carpeta)
+        gdl_config.set(("extractor",), "directory", [])
+        gdl_config.set(("extractor", "instagram"), "videos", False)
+        gdl_config.set(("extractor", "instagram"), "filename",
+                       "{username} {post_shortcode} foto {num}.{extension}")
+        if nav:
+            gdl_config.set(("extractor",), "cookies", [nav])
+        errores = _LogErrores()
+        raiz = logging.getLogger()
+        raiz.addHandler(errores)
+        try:
+            trabajo = Trabajo(url)
+            trabajo.out = Contador()
+            trabajo.run()
+        finally:
+            raiz.removeHandler(errores)
+        if self.cancelar.is_set():
+            raise Cancelado()
+        if not Contador.n and errores.msgs:
+            raise ValueError(errores.msgs[0])
+        return Contador.n
+
     def descargar(self, urls, tipo, valor, carpeta, playlist, rango, exacto, nav, compat):
         ok, n, cancelado = 0, len(urls), False
         inicio = time.time()
@@ -2113,31 +2479,18 @@ Remove-Item -LiteralPath $base -Recurse -Force -ErrorAction SilentlyContinue
                 self.cola.put(("progreso", 0))
                 self.cola.put(("estado", f"[{i}/{n}] Preparando…"))
             try:
+                if es_instagram(url):
+                    titulo = self.descargar_instagram(url, tipo, valor, carpeta, rango, exacto, nav, compat, prog)
+                    self.cola.put(("log", f"   ✔ Completado: {titulo}"))
+                    ok += 1
+                    continue
                 with yt_dlp.YoutubeDL(self.opciones(tipo, valor, carpeta, playlist, rango, exacto,
                                                     nav, compat, prog)) as ydl:
                     info = ydl.extract_info(url, download=True)
                 if self.cancelar.is_set():
                     raise Cancelado()
                 titulo = info.get("title", "") if info else ""
-                codec = nombre_codec(info.get("vcodec")) if info else ""
-                if info and tipo == "video":
-                    ruta = (info.get("requested_downloads") or [{}])[0].get("filepath") or info.get("filepath")
-                    real = codec_video(ruta) if ruta and os.path.isfile(ruta) else ""
-                    if real:
-                        codec = nombre_codec({"hevc": "hev1", "h264": "avc1", "av1": "av01"}.get(real, real))
-                    if compat and real in ("hevc", "h265", "av1"):
-                        self.cola.put(("log", f"   Viene en {codec}: convirtiendo a H.264 para que se abra en cualquier PC…"))
-                        dur = self._dur_fragmento(rango) if rango else info.get("duration")
-                        self.convertir_h264(ruta, dur, prog)
-                        codec = "H.264 (convertido)"
-                if info and tipo == "video" and info.get("height"):
-                    alto, fps = info["height"], round(info.get("fps") or 0)
-                    nota = ""
-                    if valor and alto > valor:
-                        nota = f"  (subido desde {valor}p para tener {fps} fps)"
-                    elif fps and fps < 50:
-                        nota = "  (el vídeo original no tiene 60 fps)"
-                    self.cola.put(("log", f"   Formato: {alto}p · {fps or '?'} fps · {codec}{nota}"))
+                self.revisar_video(info, tipo, valor, rango, compat, prog)
                 self.cola.put(("log", f"   ✔ Completado: {titulo}"))
                 ok += 1
             except Exception as e:
